@@ -1,0 +1,24 @@
+name: 'metroeats_dbt'
+version: '1.0.0'
+config-version: 2
+profile: 'metroeats_dbt'
+
+model-paths: ["models"]
+snapshot-paths: ["snapshots"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+# Layers: staging and intermediate are views, marts are tables.
+# With the profile schema DW, the layers land in DW_STAGING, DW_INTERMEDIATE and DW.
+models:
+  metroeats_dbt:
+    staging:
+      +materialized: view
+      +schema: staging
+    intermediate:
+      +materialized: view
+      +schema: intermediate
+    marts:
+      +materialized: table

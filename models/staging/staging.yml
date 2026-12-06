@@ -1,0 +1,69 @@
+version: 2
+
+models:
+  - name: stg_orders
+    description: One row per raw order line, cleaned and type-cast.
+    columns:
+      - name: order_status
+        description: >
+          Lower-cased status. Only delivered and cancelled are valid. The raw file has five spellings.
+          A sixth value would find no row in dim_order_profile, so those order lines would get a NULL
+          order_profile_key and vanish from every delivered-revenue report.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['delivered', 'cancelled']
+      - name: payment_method
+        description: >
+          Lower-cased payment method. Only card, paypal and apple_pay are valid. An unknown value
+          would break the join to dim_order_profile and leave the line without a payment type.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['card', 'paypal', 'apple_pay']
+
+  - name: stg_customers
+    description: One row per customer.
+    columns:
+      - name: customer_id
+        description: >
+          Source key for customers. It must be unique: a duplicate would create two snapshot rows
+          for the same customer, and every order line of that customer would match two versions
+          in fct_order_lines, doubling that customer's revenue.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: stg_menu_items
+    description: One row per menu item.
+    columns:
+      - name: item_id
+        description: >
+          Source key for menu items. A duplicate item_id would make dim_item hold the item twice,
+          so each order line for that item would be joined twice and quantity and net_line_amount
+          would be overstated.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: stg_restaurants
+    description: One row per restaurant, including the unused IDs 41 and 42.
+    columns:
+      - name: restaurant_id
+        description: >
+          Source key for restaurants. A duplicate would repeat the restaurant in dim_restaurant
+          and double its order lines in every revenue-by-restaurant report.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: stg_drivers
+    description: One row per driver.
+    columns:
+      - name: driver_id
+        description: >
+          Source key for drivers. A duplicate would double a driver's deliveries in the
+          driver reports.
+        data_tests:
+          - unique
+          - not_null

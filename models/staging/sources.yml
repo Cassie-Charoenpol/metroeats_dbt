@@ -1,0 +1,18 @@
+version: 2
+
+sources:
+  - name: metroeats
+    description: Raw MetroEats tables loaded from CSV into METROEATS.PUBLIC. dbt only reads from them.
+    database: METROEATS
+    schema: PUBLIC
+    tables:
+      - name: orders
+        description: Flat table, one row per order line (5,011 rows, 2,600 distinct orders).
+      - name: customers
+        description: One row per customer (200 rows).
+      - name: restaurants
+        description: One row per restaurant (42 rows; IDs 41 and 42 have no orders).
+      - name: menu_items
+        description: One row per menu item (150 rows).
+      - name: drivers
+        description: One row per driver (30 rows).

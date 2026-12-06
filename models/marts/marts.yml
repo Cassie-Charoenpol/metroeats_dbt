@@ -1,0 +1,273 @@
+version: 2
+
+models:
+  # ------------------------------ dimensions ------------------------------
+  - name: dim_customer
+    description: Who placed the order. One row per customer version. SCD Type 2 on loyalty_tier.
+    columns:
+      - name: customer_key
+        description: >
+          Surrogate primary key. It must be unique: a repeated key would make every order line that
+          joins to it appear twice, inflating quantity and net_line_amount for that customer.
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: >
+          Natural key from the source. If it were NULL the date-range join in fct_order_lines
+          could not find this customer, and the order lines would have a NULL customer_key.
+        data_tests:
+          - not_null
+      - name: loyalty_tier
+        description: >
+          Type 2 attribute. Only Bronze, Silver and Gold are valid. A new spelling would create a
+          false tier version and split one customer's history across two groups in tier reports.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Bronze', 'Silver', 'Gold']
+
+  - name: dim_restaurant
+    description: Where the order was made. One row per restaurant that has orders.
+    columns:
+      - name: restaurant_key
+        description: >
+          Surrogate primary key. A duplicate would double every order line of that restaurant
+          in revenue-by-restaurant and cuisine reports.
+        data_tests:
+          - unique
+          - not_null
+      - name: restaurant_id
+        description: >
+          Natural key. It must be unique: Milestone 1 found look-alike restaurants (IDs 41 and 42),
+          and if one slipped through, its orders would be split between two dimension rows.
+        data_tests:
+          - unique
+
+  - name: dim_item
+    description: What was bought. One row per menu item.
+    columns:
+      - name: item_key
+        description: >
+          Surrogate primary key. A duplicate would double the quantity and amount of every line
+          for that item in the item and category reports.
+        data_tests:
+          - unique
+          - not_null
+      - name: item_category
+        description: >
+          Only the five cleaned categories are valid. The raw orders table had fifteen spellings,
+          and an unclean value would split one category into two bars in a category chart.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Appetizer', 'Dessert', 'Drink', 'Entree', 'Side']
+
+  - name: dim_driver
+    description: Who delivered the order. One row per driver.
+    columns:
+      - name: driver_key
+        description: >
+          Surrogate primary key. A duplicate would double a driver's order lines and overstate
+          their deliveries and revenue.
+        data_tests:
+          - unique
+          - not_null
+      - name: vehicle_type
+        description: >
+          Only Scooter, Car and Bike exist. A stray value would add an empty group to
+          delivery-by-vehicle reports.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Scooter', 'Car', 'Bike']
+
+  - name: dim_date
+    description: The calendar day of the order.
+    columns:
+      - name: date_key
+        description: >
+          Primary key in YYYYMMDD form. A duplicate day would repeat every order of that day,
+          overstating daily revenue.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: dim_time_of_day
+    description: The hour of the order.
+    columns:
+      - name: time_key
+        description: >
+          The hour, 0 to 23. It must be unique and inside that range: an hour outside 0 to 23
+          would match no order and the lunch and dinner peak reports would lose lines.
+        data_tests:
+          - unique
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+                quote: false
+
+  - name: dim_order_profile
+    description: Junk dimension for order status and payment method.
+    columns:
+      - name: order_profile_key
+        description: >
+          Surrogate primary key. A duplicate row would double every order line with that
+          status and payment method, overstating delivered revenue.
+        data_tests:
+          - unique
+          - not_null
+
+  # ------------------------------ facts ------------------------------
+  - name: fct_order_lines
+    description: One row per order line. The central fact table of the star.
+    columns:
+      - name: customer_key
+        description: >
+          Foreign key to dim_customer. A NULL means the date-range join found no customer
+          version, so the line would be missing from every customer and loyalty-tier report
+          while still counted in the grand total, and the two totals would disagree.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+      - name: restaurant_key
+        description: >
+          Foreign key to dim_restaurant. A NULL means the line has no restaurant, so its
+          net_line_amount would vanish from revenue by restaurant and cuisine.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_restaurant')
+                field: restaurant_key
+      - name: item_key
+        description: >
+          Foreign key to dim_item. A NULL means the line has no item, so category reports
+          would under-count quantity and amount.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_item')
+                field: item_key
+      - name: driver_key
+        description: >
+          Foreign key to dim_driver. A NULL would drop the line from driver reports, so
+          delivery counts per driver would be too low.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_driver')
+                field: driver_key
+      - name: date_key
+        description: >
+          Foreign key to dim_date. A date outside the calendar would hide the line from every
+          daily, weekly and monthly trend.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: time_key
+        description: >
+          Foreign key to dim_time_of_day. A NULL would remove the line from the lunch and
+          dinner analysis.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_time_of_day')
+                field: time_key
+      - name: order_profile_key
+        description: >
+          Foreign key to dim_order_profile. A NULL means the status or payment method was not
+          recognised, so the line would be missing from delivered-revenue totals.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_order_profile')
+                field: order_profile_key
+      - name: is_quantity_outlier
+        description: >
+          Flag for the 62 lines with quantity 99, which hold 46.8% of raw revenue. It must be
+          true or false and never NULL: a NULL would slip through the filter
+          is_quantity_outlier = false, and the 99-unit lines would inflate revenue in the reports.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true, false]
+                quote: false
+
+  - name: fct_orders
+    description: One row per order. Holds tip, which belongs to the whole order. tip is allowed to be NULL (no tip recorded).
+    columns:
+      - name: order_id
+        description: >
+          Primary key, one row per order. A duplicate order would count its tip twice in
+          SUM(tip), which is the same fan-out problem this table exists to avoid.
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_key
+        description: >
+          Foreign key to dim_customer. A NULL would drop the order's tip from tip-by-customer
+          and tip-by-tier reports.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+      - name: restaurant_key
+        description: >
+          Foreign key to dim_restaurant. A NULL would drop the order's tip from tip-by-restaurant reports.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_restaurant')
+                field: restaurant_key
+      - name: driver_key
+        description: >
+          Foreign key to dim_driver. A NULL would drop the order's tip from tip-by-driver reports.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_driver')
+                field: driver_key
+      - name: date_key
+        description: >
+          Foreign key to dim_date. A NULL would hide the order's tip from monthly tip trends.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: time_key
+        description: >
+          Foreign key to dim_time_of_day. A NULL would hide the order's tip from tip-by-daypart analysis.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_time_of_day')
+                field: time_key
+      - name: order_profile_key
+        description: >
+          Foreign key to dim_order_profile. A NULL would hide the order's tip from tip-by-payment-method
+          reports, the question asked in Milestone 2 Q4.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_order_profile')
+                field: order_profile_key
