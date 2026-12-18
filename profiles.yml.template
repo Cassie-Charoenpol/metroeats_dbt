@@ -1,4 +1,4 @@
-# Copy this file to ~/.dbt/profiles.yml on your Mac and fill in the three <...> values.
+# Copy this file to ~/.dbt/profiles.yml and fill in the four <...> values.
 # Keep the real file OUTSIDE the project folder so the password never reaches GitHub.
 metroeats_dbt:
   target: dev
@@ -6,6 +6,7 @@ metroeats_dbt:
     dev:
       type: snowflake
       account: <your account identifier>
+      user: <your Snowflake username>
       password: <your Snowflake password>
       role: ACCOUNTADMIN
       warehouse: COMPUTE_WH
