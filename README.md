@@ -81,7 +81,7 @@ Each annotation names the downstream report that would go wrong if the test fail
 
 ## Dashboard
 
-**Tableau Public link:** <ADD LINK>
+**Tableau Public link:** <https://public.tableau.com/app/profile/kankanit.charoenpol/viz/MetroEat_Dashboard/Dashboard1?publish=yes>
 **Workbook:** `MetroEat_Dashboard.twbx` · **Screenshot:** `MetroEat_Dashboard.png`
 
 **Data source:** `fct_order_lines` with the 7 dimensions, related on the `_key` columns. `fct_orders` is not used, because tips are not on the dashboard.
